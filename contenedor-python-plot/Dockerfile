@@ -1,5 +1,5 @@
 # Utilizar una imagen oficial de Python ligera
-FROM python:3.9-slim
+FROM python:3.12-slim
 
 # Establecer el directorio de trabajo dentro del contenedor
 WORKDIR /app

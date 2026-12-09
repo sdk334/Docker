@@ -1,5 +1,25 @@
 # Documentación de Docker
 
+**[Ver las salidas de los programas](https://sdk334.github.io/portfolio-demos/docker/)**
+
+Dos ejercicios de empaquetado reproducible. El programa en C genera un gradiente PPM y su contenedor lo convierte a PNG. El programa en Python genera una gráfica del seno con NumPy y Matplotlib. La demo muestra archivos generados ejecutando los dos programas.
+
+## Ejecución rápida
+
+Desde la raíz con Docker en ejecución:
+
+```bash
+docker build -t gradiente-c contenedor-c-jpg
+docker run --rm --mount "type=bind,source=$(pwd),target=/app/evidencia" gradiente-c
+
+docker build -t grafica-python contenedor-python-plot
+docker run --name grafica-demo grafica-python
+docker cp grafica-demo:/app/grafica.png ./grafica.png
+docker rm grafica-demo
+```
+
+En Windows, usa WSL para estos comandos de Bash.
+
 **Alumno:** Jonathan Uriel Paredes Martinez
 **Carrera:** Ingeniería en Sistemas Computacionales — ESCOM IPN
 
@@ -196,10 +216,10 @@ El Dockerfile es el corazón del contenedor. Define el entorno de ejecución de 
 # SECCIÓN 1: Imagen base
 # ──────────────────────────────────────────────
 
-# python:3.9-slim es una variante reducida de la imagen oficial de Python.
+# python:3.12-slim es una variante reducida de la imagen oficial de Python.
 # Contiene solo lo mínimo para ejecutar Python, sin herramientas de desarrollo
 # ni documentación, lo que reduce el tamaño final de ~900 MB a ~125 MB.
-FROM python:3.9-slim
+FROM python:3.12-slim
 
 
 # ──────────────────────────────────────────────
@@ -294,7 +314,7 @@ docker build -t generador-grafica-python .
 
 Docker ejecutará las siguientes capas en orden:
 
-1. Descarga la imagen base `python:3.9-slim`
+1. Descarga la imagen base `python:3.12-slim`
 2. Establece `/app` como directorio de trabajo
 3. Copia `requirements.txt` e instala `matplotlib` y `numpy`
 4. Copia `app.py` al sistema de archivos de la imagen
@@ -302,7 +322,7 @@ Docker ejecutará las siguientes capas en orden:
 La salida en la terminal es similar a:
 
 ```
-Step 1/5 : FROM python:3.9-slim
+Step 1/5 : FROM python:3.12-slim
  ---> a1b2c3d4e5f6
 Step 2/5 : WORKDIR /app
  ---> Running in 7f8e9a0b1c2d

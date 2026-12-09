@@ -15,4 +15,5 @@ plt.grid(True)
 
 # Guardar la imagen en el directorio de trabajo
 plt.savefig('grafica.png')
+plt.close()
 print("Imagen 'grafica.png' generada exitosamente.")
