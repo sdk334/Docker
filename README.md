@@ -49,7 +49,7 @@ El flujo básico de Docker es el siguiente: el desarrollador escribe un `Dockerf
 
 | Elemento | Código / Instrucción | Explicación técnica |
 | :--- | :--- | :--- |
-| **`FROM`** | `FROM gcc:latest` | Define la imagen base sobre la que se construye la nueva imagen. Toda imagen hereda el sistema de archivos y las herramientas de su base. Elegir la imagen correcta es crucial para minimizar el tamaño final. |
+| **`FROM`** | `FROM gcc:12` | Define la imagen base sobre la que se construye la nueva imagen. Toda imagen hereda el sistema de archivos y las herramientas de su base. Elegir la imagen correcta es crucial para minimizar el tamaño final. |
 | **`RUN`** | `RUN apt-get install -y libpng-dev` | Ejecuta un comando de shell durante la fase de construcción de la imagen. Cada instrucción `RUN` genera una nueva capa en la imagen; por eso es buena práctica encadenar comandos con `&&` para reducir el número de capas. |
 | **`COPY`** | `COPY main.c /app/main.c` | Copia archivos del sistema de archivos del host al sistema de archivos de la imagen. Se ejecuta en tiempo de build, no en tiempo de ejecución. |
 | **`WORKDIR`** | `WORKDIR /app` | Establece el directorio de trabajo para las instrucciones `RUN`, `CMD`, `COPY` y `ADD` que le sigan. Equivale a ejecutar `cd /app` antes de cada comando. |
@@ -69,20 +69,20 @@ Durante la reproducción del ejercicio, se construyó y ejecutó el contenedor e
 ### Paso 1: Construcción de la imagen
 
 ```bash
-docker build -t generador-ppm-c .
+docker build -t generador-ppm-c contenedor-c-jpg
 ```
 
 - **Explicación:** Docker lee el `Dockerfile` del directorio actual y ejecuta cada instrucción en orden, generando capas intermedias cacheadas. La imagen resultante queda registrada localmente bajo el nombre `generador-ppm-c`.
-- **Capa base (`FROM gcc:latest`):** Provee el compilador `gcc` y el entorno Debian necesario para compilar el programa. El formato PPM (Portable Pixmap) es texto plano y no requiere librerías externas; `main.c` solo depende de la biblioteca estándar de C (`stdio.h`).
+- **Capa base (`FROM gcc:12`):** Provee el compilador `gcc` y el entorno Debian necesario para compilar el programa. El formato PPM (Portable Pixmap) es texto plano y no requiere librerías externas; `main.c` solo depende de la biblioteca estándar de C (`stdio.h`).
 - **Compilación dentro del build (`RUN gcc`):** El código fuente `main.c` se compila durante la construcción de la imagen, de modo que el contenedor final ya contiene el binario listo para ejecutarse.
 
 ### Paso 2: Ejecución del contenedor
 
 ```bash
-docker run --rm -v $(pwd):/output generador-ppm-c
+docker run --rm --mount "type=bind,source=$(pwd),target=/app/evidencia" generador-ppm-c
 ```
 
-- **Explicación:** Docker instancia la imagen `generador-ppm-c` como un contenedor efímero. El programa en C se ejecuta dentro del entorno aislado del contenedor y escribe el archivo `captura.ppm` en el directorio de trabajo, que está montado sobre el directorio actual del host mediante el volumen `-v`.
+- **Explicación:** Docker instancia la imagen `generador-ppm-c` como un contenedor efímero. El programa en C se ejecuta dentro del entorno aislado del contenedor y escribe el archivo `captura.ppm` en `/app`. ImageMagick lo convierte a `/app/evidencia/captura.png`, y el montaje deja ese PNG en el directorio actual del host.
 
 ### Acerca del formato PPM
 
@@ -99,7 +99,7 @@ R G B  R G B  R G B ...
 - Cada pixel se describe con tres enteros entre 0 y 255 (rojo, verde, azul).
 - `main.c` genera un gradiente: el canal rojo aumenta de izquierda a derecha, el verde de arriba hacia abajo, y el azul se fija en 128.
 
-La ventaja del PPM es que no requiere ninguna librería de compresión ni codificación: el programa lo produce con llamadas directas a `fprintf`, lo que hace que el contenedor no necesite instalar ninguna dependencia más allá de `gcc`.
+La ventaja del PPM es que no requiere ninguna librería de compresión ni codificación: el programa lo produce con llamadas directas a `fprintf`. El contenedor instala ImageMagick para convertir el PPM a PNG.
 
 ### Verificación del aislamiento
 
@@ -111,11 +111,11 @@ Para validar el funcionamiento del contenedor en C:
 
 1. Construir la imagen:
 ```bash
-docker build -t generador-ppm-c .
+docker build -t generador-ppm-c contenedor-c-jpg
 ```
 2. Ejecutar el contenedor y recuperar el archivo:
 ```bash
-docker run --rm -v $(pwd):/output generador-ppm-c
+docker run --rm --mount "type=bind,source=$(pwd),target=/app/evidencia" generador-ppm-c
 ```
 3. Eliminar la imagen local al terminar:
 ```bash
@@ -128,27 +128,27 @@ docker rmi generador-ppm-c
 docker build
   │
   ├─► Leer Dockerfile instrucción por instrucción
-  │     ├─ FROM  → descargar imagen base gcc:latest (si no está en caché)
+  │     ├─ FROM  → descargar imagen base gcc:12 (si no está en caché)
   │     ├─ COPY  → copiar main.c al sistema de archivos de la imagen
-  │     └─ RUN   → compilar main.c → produce el binario 'generador'
+  │     └─ RUN   → compilar main.c → produce el binario 'main'
   │
   └─► Imagen 'generador-ppm-c' lista en el registro local
 
-docker run --rm -v $(pwd):/output generador-ppm-c
+docker run --rm --mount "type=bind,source=$(pwd),target=/app/evidencia" generador-ppm-c
   │
   ├─► Docker instancia la imagen como contenedor aislado
-  ├─► Monta $(pwd) del host en /output dentro del contenedor
-  ├─► Ejecuta CMD → ./generador
+  ├─► Monta $(pwd) del host en /app/evidencia dentro del contenedor
+  ├─► Ejecuta CMD → ./main y convierte el PPM a PNG
   │     └─ El programa escribe captura.ppm en el directorio de trabajo
   └─► Contenedor se detiene → --rm lo elimina automáticamente
-        └─ captura.ppm queda disponible en $(pwd) del host
+        └─ captura.png queda disponible en $(pwd) del host
 ```
 
-**Resultado del análisis:** El contenedor compila y ejecuta el programa en C de forma completamente aislada, escribe `captura.ppm` a través del volumen montado y desaparece sin dejar rastros en el sistema. El único artefacto persistente es `captura.ppm` en el directorio del host.
+**Resultado del análisis:** El contenedor compila y ejecuta el programa en C de forma completamente aislada, genera `captura.ppm` dentro del contenedor y exporta `captura.png` por el volumen montado.
 
 ---
 
-## 4 Contenedor Python — Generador de Gráficas Matemáticas
+## 4. Contenedor Python — Generador de Gráficas Matemáticas
 
 ### Descripción de Archivos
 
@@ -218,7 +218,7 @@ El Dockerfile es el corazón del contenedor. Define el entorno de ejecución de 
 
 # python:3.12-slim es una variante reducida de la imagen oficial de Python.
 # Contiene solo lo mínimo para ejecutar Python, sin herramientas de desarrollo
-# ni documentación, lo que reduce el tamaño final de ~900 MB a ~125 MB.
+# ni documentación, lo que reduce el tamaño de la imagen base.
 FROM python:3.12-slim
 
 
@@ -319,38 +319,20 @@ Docker ejecutará las siguientes capas en orden:
 3. Copia `requirements.txt` e instala `matplotlib` y `numpy`
 4. Copia `app.py` al sistema de archivos de la imagen
 
-La salida en la terminal es similar a:
-
-```
-Step 1/5 : FROM python:3.12-slim
- ---> a1b2c3d4e5f6
-Step 2/5 : WORKDIR /app
- ---> Running in 7f8e9a0b1c2d
-Step 3/5 : COPY requirements.txt .
- ---> 3c4d5e6f7a8b
-Step 4/5 : RUN pip install --no-cache-dir -r requirements.txt
- ---> Running in 9b0c1d2e3f4a
-Successfully installed matplotlib-3.7.1 numpy-1.24.3
-Step 5/5 : CMD ["python", "app.py"]
- ---> 5e6f7a8b9c0d
-Successfully built 5e6f7a8b9c0d
-Successfully tagged generador-grafica-python:latest
-```
-
 ### Ejecutar el contenedor
 
 ```bash
 # Linux / macOS
-docker run --rm -v $(pwd):/app generador-grafica-python
+docker run --rm --mount "type=bind,source=$(pwd),target=/output" -w /output generador-grafica-python python /app/app.py
 
 # Windows PowerShell
-docker run --rm -v ${PWD}:/app generador-grafica-python
+docker run --rm --mount "type=bind,source=$($PWD.Path),target=/output" -w /output generador-grafica-python python /app/app.py
 ```
 
 Salida esperada:
 
 ```
-Gráfica generada: /app/grafica.png
+Imagen 'grafica.png' generada exitosamente.
 ```
 
 Al terminar, `grafica.png` aparecerá en el directorio desde el que se ejecutó el comando.
@@ -380,10 +362,10 @@ Capa 5 (CMD)          → define el proceso de inicio
 Capa 4 (COPY app.py)  → agrega el script al sistema de archivos
 Capa 3 (RUN pip)      → instala matplotlib y numpy
 Capa 2 (COPY req.txt) → agrega el archivo de dependencias
-Capa 1 (FROM slim)    → sistema de archivos base de Python 3.9
+Capa 1 (FROM slim)    → sistema de archivos base de Python 3.12
 ```
 
-**Ejemplo práctico:** Si el host tiene Python 3.11 con una versión incompatible de `matplotlib`, el contenedor sigue ejecutándose con Python 3.9 y `matplotlib==3.7.1` sin ningún conflicto, porque opera sobre su propio sistema de archivos aislado.
+**Ejemplo práctico:** Si el host tiene Python 3.11 con una versión incompatible de `matplotlib`, el contenedor sigue ejecutándose con Python 3.12 y las dependencias instaladas en la imagen sin ningún conflicto, porque opera sobre su propio sistema de archivos aislado.
 
 ### 6.2 Caché de capas para builds incrementales
 
